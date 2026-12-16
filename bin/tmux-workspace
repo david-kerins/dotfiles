@@ -1,0 +1,16 @@
+#!/bin/sh
+# Give each terminal window its own tmux session (no mirroring).
+# Session name is <prefix>-<pid>, e.g. ghostty-45123; falls back to
+# <prefix>-<pid>-<n> if that name is already taken (PIDs get reused).
+# Usage: tmux-workspace <prefix>
+prefix="${1:-work}"
+name="$prefix-$$"
+TMUX=/opt/homebrew/bin/tmux
+if $TMUX has-session -t "=$name" 2>/dev/null; then
+	i=1
+	while $TMUX has-session -t "=$name-$i" 2>/dev/null; do
+		i=$((i + 1))
+	done
+	name="$name-$i"
+fi
+exec $TMUX new-session -s "$name"

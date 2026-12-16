@@ -1,6 +1,6 @@
 # https://raw.githubusercontent.com/mbadolato/iTerm2-Color-Schemes/refs/heads/master/rio/Catppuccin%20Mocha.toml
 [colors]
-background = '#000000'
+background = '#1e1e2e'
 foreground = '#cdd6f4'
 selection-background = '#585b70'
 selection-foreground = '#cdd6f4'
@@ -21,3 +21,7 @@ light_blue = '#74a8fc'
 light_magenta = '#f2aede'
 light_cyan = '#6bd7ca'
 light_white = '#bac2de'
+
+# Tab title colors (Rio theme keys; pill backgrounds derive from window bg)
+tabs = '#9399b2'
+tabs-active = '#cdd6f4'

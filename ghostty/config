@@ -6,15 +6,14 @@
 auto-update = off
 # auto-update-channel = tip
 window-decoration = true
-window-theme = "dark"
+window-theme = "light"
 macos-titlebar-style = tabs
-macos-window-buttons = hidden
+macos-window-buttons = visible
 window-save-state = never
 window-padding-balance = true
 maximize = true
 confirm-close-surface = true
 macos-option-as-alt = true
-macos-titlebar-style = "hidden"
 shell-integration = none
 cursor-style = block
 cursor-style-blink = true
@@ -25,7 +24,6 @@ window-inherit-working-directory=true
 unfocused-split-opacity = 0.75
 split-divider-color = #313244
 unfocused-split-fill = #000000
-
 
 font-family = "JetBrains Mono"
 font-size = 18
@@ -58,8 +56,8 @@ font-codepoint-map = U+f400-U+f533=JetBrainsMono Nerd Font Mono
 # material design icons
 font-codepoint-map = U+f0001-U+f1af0=JetBrainsMono Nerd Font Mono
 
-theme = "Catppuccin Mocha"
-background = #000000
+theme = light:Catppuccin Latte,dark:Catppuccin Mocha
+#background = #000000
 
 # tmux keymaps
 keybind = cmd+p=text:\x02p
@@ -75,6 +73,19 @@ keybind = cmd+digit_6=text:\x026
 keybind = cmd+digit_7=text:\x027
 keybind = cmd+digit_8=text:\x028
 keybind = cmd+digit_9=text:\x029
+keybind = cmd+1=text:\x021
+keybind = cmd+2=text:\x022
+keybind = cmd+3=text:\x023
+keybind = cmd+4=text:\x024
+keybind = cmd+5=text:\x025
+keybind = cmd+6=text:\x026
+keybind = cmd+7=text:\x027
+keybind = cmd+8=text:\x028
+keybind = cmd+9=text:\x029
 keybind = shift+cmd+d=text:\x02u
 keybind = ctrl+tab=text:\x02n
 keybind = shift+ctrl+tab=text:\x02p
+
+# tmux-first workflow: each Ghostty window gets its own tmux session via
+# tmux-workspace (unique name per window, no mirroring). Bare shell: ghostty -e /bin/bash
+command = /Users/dkerins/.bin/tmux-workspace ghostty

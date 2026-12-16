@@ -1,6 +1,6 @@
 # https://rioterm.com/docs/config
 confirm-before-quit = false
-theme = "3024day"
+theme = "catppuccin"
 # matches ghostty's macos-option-as-alt = true, needed for tmux's M-hjkl
 option-as-alt = "both"
 
@@ -16,7 +16,7 @@ args = []
 trail-cursor = false
 
 [fonts]
-size = 16
+size = 18
 family = "JetBrains Mono"
 features = ["zero","calt","liga"]
 extras = [{family="JetBrainsMono Nerd Font Mono"}]
@@ -83,3 +83,9 @@ keys = [
   { key = "tab", with = "control", esc = "\u0002n" },
   { key = "tab", with = "shift | control", esc = "\u0002p" },
 ]
+
+# tmux-first workflow: each Rio window gets its own tmux session via
+# tmux-workspace (unique name per window, no mirroring). Bare shell: rio -e $SHELL
+[shell]
+program = "/Users/dkerins/.bin/tmux-workspace"
+args = ["rio"]
