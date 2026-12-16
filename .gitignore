@@ -1,2 +1,11 @@
 dist
 bin/copilot
+
+# Backup files from config edits
+*.bak-*
+
+# Ghostty auto-generated theme files
+ghostty/auto/
+
+# macOS
+.DS_Store
