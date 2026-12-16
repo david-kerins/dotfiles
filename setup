@@ -25,11 +25,6 @@ info "Setting up for $host"
 # bins
 link "$PWD"/bin ~/.bin
 
-if which tmux &>/dev/null; then
-  link "$PWD"/tmux/tmux.conf ~/.config/tmux/tmux.conf
-  tmux source ~/.config/tmux/tmux.conf 2>/dev/null || true
-fi
-
 # shell
 link "$PWD"/fish/functions ~/.config/fish/functions
 link "$PWD"/fish/config.fish ~/.config/fish/config.fish
@@ -43,71 +38,118 @@ if [[ $OSTYPE == 'darwin'* ]] && [ -f ~/.ssh/id_ed25519 ]; then
     warn "Could not add SSH key to keychain, skipping"
 fi
 
-# terms
-link "$PWD"/ghostty/config ~/.config/ghostty/config
-link "$PWD"/rio ~/.config/rio
+# terminal
+link "$PWD"/rex/themes ~/.config/rex/themes
+if which rex &>/dev/null; then
+  info "Generating Rex Fish completions"
+  mkdir -p ~/.config/fish/completions/
+  rex completion fish >~/.config/fish/completions/rex.fish
+fi
 
 # neovim
 if which nvim &>/dev/null; then
   link "$PWD"/nvim ~/.config/nvim
 fi
 
+__copilot_config_set() {
+  if ! which copilot &>/dev/null; then
+    return
+  fi
+  local key=$1 value=$2 path absolute
+  case "$key" in
+  sandbox.userPolicy.filesystem.readonlyPaths | sandbox.userPolicy.filesystem.readwritePaths)
+    case "$value" in
+    "$HOME"/*) value="~${value#"$HOME"}" ;;
+    esac
+    case "$value" in
+    \~/*)
+      path=${value%/}
+      absolute=$HOME${path#\~}
+      if grep -Fxq -e "$key=$path" -e "$key=$path/" \
+        -e "$key=$absolute" -e "$key=$absolute/" <<<"$copilot_config"; then
+        return
+      fi
+      ;;
+    esac
+    ;;
+  esac
+  if grep -Fxq -- "$key=$value" <<<"$copilot_config"; then
+    return
+  fi
+  copilot config "$key" "$value" >/dev/null
+  success "Set Copilot $key"
+}
+
+sandbox_ro() {
+  __copilot_config_set sandbox.userPolicy.filesystem.readonlyPaths "$1"
+}
+
+sandbox_rw() {
+  __copilot_config_set sandbox.userPolicy.filesystem.readwritePaths "$1"
+}
+
 # copilot
 if which copilot &>/dev/null; then
   info "Setting up Copilot CLI"
+  mkdir -p ~/.local/state/copilot-coordinator ~/.local/state/copilot-factory
+  chmod 700 ~/.local/state/copilot-coordinator ~/.local/state/copilot-factory
   copilot_config=$(copilot config --list)
-  cfg() {
-    if grep -Fxq -- "$1=$2" <<<"$copilot_config"; then
-      return
-    fi
-    copilot config "$@" >/dev/null
-    success "Set Copilot $1"
-  }
 
-  while read -r key value || [ -n "$key" ]; do
-    case "$key" in
-    "" | \#*) continue ;;
+  while read -r line || [ -n "$line" ]; do
+    case "$line" in
+    "" | \#* | \;*) continue ;;
+    *=*) ;;
+    *)
+      warn "Invalid Copilot setting in copilot/config.ini: $line" >&2
+      exit 1
+      ;;
     esac
-    if [ -z "$value" ]; then
-      warn "Missing value for Copilot setting $key in copilot/config" >&2
+    key=${line%%=*}
+    key=${key%"${key##*[!$' \t']}"}
+    value=${line#*=}
+    value=${value#"${value%%[!$' \t']*}"}
+    if [ -z "$key" ] || [ -z "$value" ]; then
+      warn "Missing key or value in copilot/config.ini: $line" >&2
       exit 1
     fi
-    cfg "$key" "$value"
-  done <"$PWD"/copilot/config
-  cfg sandbox.userPolicy.filesystem.readwritePaths "$PWD"
+    __copilot_config_set "$key" "$value"
+  done <"$PWD"/copilot/config.ini
+  sandbox_rw "$PWD"
   success "Copilot configuration is up to date"
 
   info "Checking Copilot plugin marketplace"
-  copilot_marketplaces=$(copilot plugin marketplace list)
+  copilot_marketplaces=$(copilot plugin marketplace list --json)
   if ! grep -Fwq andyfeller/plugins <<<"$copilot_marketplaces"; then
     info "Installing the infographic Copilot plugin"
     copilot plugin marketplace add andyfeller/plugins >/dev/null
     copilot plugin install infographic@andyfeller >/dev/null
-    cfg sandbox.userPolicy.filesystem.readonlyPaths ~/.copilot/installed-plugins/andyfeller/infographic
     success "Installed the infographic Copilot plugin"
   fi
+  if ! grep -Fwq github/lever <<<"$copilot_marketplaces"; then
+    info "Installing the lever Copilot plugin"
+    copilot plugin marketplace add github/lever >/dev/null
+    copilot plugin install lever@lever >/dev/null
+    mkdir -p ~/.copilot/prompt-mirror
+    success "Installed the lever Copilot plugin"
+  fi
+
+  info "Checking personal Copilot plugins"
+  if ! jq -e 'any(.[]; .name == "caarlos0")' <<<"$copilot_marketplaces" >/dev/null; then
+    copilot plugin marketplace add caarlos0/copilot >/dev/null
+  fi
+  copilot_plugins=$(copilot plugin list --json)
+  for plugin in coding security terminals factory home database; do
+    if ! jq -e --arg name "$plugin" 'any(.[]; .name == $name and .marketplace == "caarlos0")' <<<"$copilot_plugins" >/dev/null; then
+      copilot plugin install "$plugin@caarlos0" >/dev/null
+    elif ! jq -e --arg name "$plugin" 'any(.[]; .name == $name and .marketplace == "caarlos0" and .enabled)' <<<"$copilot_plugins" >/dev/null; then
+      warn "Personal Copilot plugin $plugin is disabled; run copilot plugin enable $plugin@caarlos0 before migrating." >&2
+      exit 1
+    fi
+  done
+
   info "Updating Copilot plugins"
   copilot plugin update --all >/dev/null
   success "Updated Copilot plugins"
-
-  info "Linking Copilot agents and skills"
-  mkdir -p ~/.copilot/{agents,skills}/
-  for agent in "$PWD"/agents/*; do
-    [ -f "$agent" ] || continue
-    link "$agent" ~/.copilot/agents/"$(basename "$agent")"
-  done
-  for skill in "$PWD"/skills/*; do
-    [ -d "$skill" ] || continue
-    link "$skill" ~/.copilot/skills/"$(basename "$skill")"
-  done
-  if which gh &>/dev/null; then
-    info "Installing shared Copilot skills"
-    gh skill install github/gh-stack --agent github-copilot --all --scope user --force >/dev/null 2>&1
-    gh skill install ayghri/i-have-adhd i-have-adhd --agent github-copilot --scope user --force >/dev/null 2>&1
-    success "Installed shared Copilot skills"
-  else
-    warn "GitHub CLI not found, skipping shared Copilot skills" >&2
-  fi
 
   info "Generating Copilot Fish completions"
   mkdir -p ~/.config/fish/completions/
@@ -128,25 +170,21 @@ fi
 link "$PWD"/git/config ~/.config/git/config
 link "$PWD"/git/gitignore ~/.config/git/ignore
 link "$PWD"/gh/config.yml ~/.config/gh/config.yml
-# Remove only links to this checkout's retired extensions.
-for name in gh-wait-push gh-wait-review; do
-  ext="$HOME/.local/share/gh/extensions/$name"
-  if [ -L "$ext" ] && [ "$(readlink "$ext")" = "$PWD/gh/extensions/$name" ]; then
-    rm "$ext"
-    success "Removed retired extension $name"
-  fi
-done
 for ext in "$PWD"/gh/extensions/*; do
   [ -x "$ext/$(basename "$ext")" ] || continue
   link "$ext" ~/.local/share/gh/extensions/"$(basename "$ext")"
 done
-link "$PWD"/gh-dash/config.yml ~/.config/gh-dash/config.yml
+sandbox_ro "$HOME/.local/share/gh/extensions"
 link "$PWD"/fd/ignore ~/.config/fd/ignore
 link "$PWD"/direnv ~/.config/direnv
 link "$PWD"/prowl ~/.config/prowl
-link "$PWD"/copilot/copilot-instructions.md ~/.copilot/copilot-instructions.md
+link "$PWD"/vorssaint/settings.plist ~/.config/vorssaint/settings.plist
 link "$PWD"/copilot/lsp-config.json ~/.copilot/lsp-config.json
 link "$PWD"/copilot/mcp-config.json ~/.copilot/mcp-config.json
+for hook in "$PWD"/copilot/hooks/*.json; do
+  [ -f "$hook" ] || continue
+  link "$hook" ~/.copilot/hooks/"$(basename "$hook")"
+done
 
 if [[ $OSTYPE == 'darwin'* ]]; then
   if [ -f "$PWD"/Brewfile."$host" ]; then

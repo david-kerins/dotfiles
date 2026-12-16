@@ -16,6 +16,11 @@ tasks:
     cmds:
       - ./setup
 
+  check:
+    desc: Run repository lints and invariant tests
+    cmds:
+      - ./test/check.sh
+
   brew:
     desc: Update Homebrew and regenerate the machine's Brewfile
     preconditions:
@@ -42,6 +47,11 @@ tasks:
         assert(require("plugins.syntax").install_parsers():wait(), "Tree-sitter parser installation failed")
         assert(require("nvim-treesitter").update(nil, { summary = true }):wait(), "Tree-sitter parser update failed")
         LUA
+
+  vorssaint:
+    desc: Export the current Vorssaint settings to vorssaint/settings.plist
+    cmds:
+      - /Applications/Vorssaint.app/Contents/MacOS/Vorssaint --export-settings "$PWD/vorssaint/settings.plist"
 
   update:
     desc: Update everything and commit the changes (on main)

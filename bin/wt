@@ -7,6 +7,8 @@ end
 
 function fail
     echo (set_color --bold red) "error: $argv" (set_color normal)
+    # keep the pane open when wt fails, so the error can be read
+    set -q WT_PANE; and read -P "press enter to close "
     exit 1
 end
 
@@ -19,20 +21,26 @@ USAGE:
 
 ARGUMENTS:
   <name>            switch to worktree <name>, creating it if it doesn't exist
+  .                 use the current directory without selecting a worktree
   -                 switch back to the previous worktree or the main repository
   (none)            pick a worktree interactively with fzf
   -- <command>...   run <command> in the worktree after switching to it,
                     e.g. wt foo -- cop
 
 OPTIONS:
-  --pr,-p <number>  check out pull request <number> in a worktree named after
-                    its head branch
+  --pr,-p <number>  check out pull request <number> using its head branch name;
+                    reuse and pull an existing local branch
   --main,-m         create the worktree from origin/<default branch>
-  --tab,-t          do the work in a new tmux tab
-  --split,-s        do the work in a new vertical tmux split
+  --tab,-t          do the work in a new Rex tab, without switching to it
+  --split,-s        do the work in a new vertical Rex split, without
+                    focusing it
   --delete,-d       remove the worktree <name>
   --list,-l         list worktrees
   --cleanup,-c      interactively remove merged/closed worktrees
+  --auto-cleanup    force-remove worktrees without a Copilot process in them;
+                    keep the main/current worktrees and local branches
+                    WARNING: discards uncommitted changes, even for open PRs
+  --dry-run         preview --auto-cleanup without removing anything
   --help,-h         show help"
 end
 
@@ -114,29 +122,60 @@ function find_worktree -a name
 end
 
 function switch_to -a dir
-    if test -n "$open_in"
-        set -l previous (git rev-parse --show-toplevel 2>/dev/null)
-        set -l tmux_args -c $dir -e WT_PREVIOUS=$previous
-        if set -q run_cmd[1]
-            set -a tmux_args fish -C (string escape -- $run_cmd | string join ' ')
-        end
-        log "Opening $dir in a new tmux $open_in"
-        if test "$open_in" = tab
-            tmux new-window $tmux_args
-        else
-            tmux split-window -h $tmux_args
-        end
-    else if test -n "$WT_POST_CMD"
+    if test -n "$WT_POST_CMD"
         echo "$dir"
     else
         log "Switching to $dir"
         set -gx WT_PREVIOUS (git rev-parse --show-toplevel 2>/dev/null)
+        set -e WT_PANE
         cd $dir
+        # tell the terminal the new cwd, so new splits open here
+        printf '\e]7;file://%s\a' $PWD
         if set -q run_cmd[1]
-            exec fish -C (string escape -- $run_cmd | string join ' ')
+            exec fish \
+                -C '
+                    if status is-interactive; and status is-interactive-job-control
+                        status job-control full
+                        set -g __wt_restore_job_control 1
+                    end
+                ' \
+                -C (string escape -- $run_cmd | string join ' ') \
+                -C '
+                    set -l result $status
+                    if set -q __wt_restore_job_control
+                        status job-control interactive
+                        set -e __wt_restore_job_control
+                    end
+                    function __wt_return_status
+                        functions -e __wt_return_status
+                        return $argv[1]
+                    end
+                    __wt_return_status $result
+                '
         end
         exec fish
     end
+end
+
+function open_in_pane
+    set -l wt_args $forward_args
+    set -q run_cmd[1]; and set -a wt_args -- $run_cmd
+    set -l env_args WT_PANE=1
+    set -q WT_PREVIOUS; and set -a env_args WT_PREVIOUS=$WT_PREVIOUS
+    log "Opening in a new $open_in"
+    if test -z "$REX_SESSION"; or not command -q rex
+        echo "error: --tab and --split require Rex and an active Rex session" >&2
+        return 1
+    end
+
+    set -l args run -s "$REX_SESSION" -c "$PWD" --focus=false --shell=none
+    if test "$open_in" = split
+        set -a args --split=right
+        if test -n "$REX_BLOCK"
+            set -a args -b "$REX_BLOCK"
+        end
+    end
+    rex $args -- env $env_args (status filename) $wt_args
 end
 
 function branch_exists -a name
@@ -170,17 +209,39 @@ end
 
 function create_pr_worktree -a name -a pr
     set -l wt_path (worktree_path $name)
+    if test -e $wt_path; or test -L $wt_path
+        fail "worktree path '$wt_path' already exists"
+    end
     log "Creating worktree at $wt_path for PR $pr..."
-    git worktree add --detach $wt_path
+    if branch_exists $name
+        git worktree add $wt_path $name
+    else
+        git worktree add --detach $wt_path
+    end
     or fail "failed to create worktree '$name'"
+
+    set -l git_dir (git -C $wt_path rev-parse --absolute-git-dir)
+    or fail "failed to identify worktree '$name'"
+    echo $pr_url >$git_dir/wt-pr
+    or fail "failed to record ownership of worktree '$name'"
 
     link_node_modules $wt_path
 end
 
-function checkout_pr -a wt_path -a pr
+function checkout_pr -a wt_path -a pr -a head_branch -a name
     log "Checking out PR $pr..."
     pushd $wt_path
-    gh pr checkout $pr
+    or fail "failed to enter worktree '$wt_path'"
+    set -l cross_repo (gh pr view $pr --json isCrossRepository --jq .isCrossRepository)
+    or fail "failed to look up PR $pr"
+    if test "$cross_repo" = false
+        set -l n 0
+        set -q GIT_CONFIG_COUNT; and set n $GIT_CONFIG_COUNT
+        set -fx "GIT_CONFIG_KEY_$n" remote.origin.fetch
+        set -fx "GIT_CONFIG_VALUE_$n" "+refs/heads/$head_branch:refs/remotes/origin/$head_branch"
+        set -fx GIT_CONFIG_COUNT (math $n + 1)
+    end
+    gh pr checkout $pr --branch $name --force
     or fail "failed to check out PR $pr"
     popd
 end
@@ -258,6 +319,12 @@ function fetch_pr_states -a dir
     wait
 end
 
+function worktree_pr -a wt_path
+    set -l git_dir (git -C $wt_path rev-parse --absolute-git-dir)
+    or return 1
+    test -f $git_dir/wt-pr; and string trim <$git_dir/wt-pr
+end
+
 function pr_state -a dir -a branch
     set -l out (pr_state_file $dir $branch)
     test -f $out; and string trim <$out
@@ -294,13 +361,18 @@ function cleanup_worktrees
 
     set -l new_flags
     set -l pr_branches
+    set -l pr_refs
     for i in (seq (count $paths))
-        if is_new_worktree $branches[$i] $target
+        set -l ref (worktree_pr $paths[$i])
+        if test -z "$ref"; and is_new_worktree $branches[$i] $target
             set -a new_flags true
         else
             set -a new_flags false
-            set -a pr_branches $branches[$i]
+            test -n "$ref"; or set ref $branches[$i]
+            set -a pr_branches $ref
         end
+        test -n "$ref"; or set ref $branches[$i]
+        set -a pr_refs $ref
     end
 
     set -l tmpdir (mktemp -d)
@@ -319,7 +391,7 @@ function cleanup_worktrees
             set -a markers new
             set color yellow
         else
-            switch (pr_state $tmpdir $branch)
+            switch (pr_state $tmpdir $pr_refs[$i])
                 case MERGED
                     set removable true
                     set -a markers "PR merged"
@@ -393,6 +465,72 @@ function cleanup_worktrees
     log "Removed $removed worktree(s)."
 end
 
+function copilot_directories
+    set -l pids (command pgrep -x copilot)
+    switch $status
+        case 1
+            return 0
+        case 0
+        case '*'
+            echo "error: failed to list Copilot processes; stopping cleanup" >&2
+            return 1
+    end
+
+    for pid in $pids
+        set -l files (command lsof -a -p $pid -d cwd -Fn)
+        or begin
+            echo "error: failed to read cwd for Copilot process $pid" >&2
+            return 1
+        end
+        set -l cwd (string match -rg '^n(/.*)' -- $files)
+        if test (count $cwd) -ne 1
+            echo "error: could not identify cwd for Copilot process $pid" >&2
+            return 1
+        end
+        path resolve -- $cwd
+        or return 1
+    end
+end
+
+function auto_cleanup_worktrees -a dry_run
+    command -q pgrep; or fail "pgrep is required for --auto-cleanup"
+    command -q lsof; or fail "lsof is required for --auto-cleanup"
+
+    set -l current_wt (path resolve -- (git rev-parse --show-toplevel))
+    or return 1
+    set -l worktrees (git worktree list --porcelain)
+    or return 1
+    set -l paths (string match -rg '^worktree (.*)' -- $worktrees)
+    set -e paths[1]
+    set -l removed 0
+    for wt_path in $paths
+        set -l resolved (path resolve -- $wt_path)
+        or return 1
+        test "$resolved" = "$current_wt"; and continue
+
+        set -l active_dirs (copilot_directories)
+        or return 1
+        if set -q active_dirs[1]; and string match -qr -- '^'(string escape --style=regex -- "$resolved")'(/|$)' $active_dirs
+            log "Keeping active worktree $wt_path."
+            continue
+        end
+
+        if test "$dry_run" = true
+            log "Would remove worktree $wt_path."
+        else
+            log "Removing worktree $wt_path..."
+            git worktree remove --force -- $wt_path
+            or return 1
+        end
+        set removed (math $removed + 1)
+    end
+    if test "$dry_run" = true
+        log "Would remove $removed worktree(s)."
+    else
+        log "Removed $removed worktree(s)."
+    end
+end
+
 # ---
 
 # everything after -- is a command to run in the worktree
@@ -416,16 +554,23 @@ set -l name ""
 set -l delete false
 set -l list false
 set -l cleanup false
+set -l auto_cleanup false
+set -l dry_run false
 set -l from_main false
 set -l pr ""
 set -l want_pr false
 set -g open_in
+set -g forward_args
 
 for arg in $argv
     if test "$want_pr" = true
+        set -a forward_args $arg
         set pr $arg
         set want_pr false
         continue
+    end
+    if not contains -- $arg --tab -t --split -s
+        set -a forward_args $arg
     end
     switch $arg
         case --pr -p
@@ -436,6 +581,10 @@ for arg in $argv
             set list true
         case --cleanup -c
             set cleanup true
+        case --auto-cleanup
+            set auto_cleanup true
+        case --dry-run
+            set dry_run true
         case --main -m
             set from_main true
         case --tab -t
@@ -453,24 +602,53 @@ if test "$want_pr" = true
     fail "usage: wt --pr <number>"
 end
 
+if test "$auto_cleanup" = true
+    if test -n "$name" -o -n "$pr" -o -n "$open_in"; or test "$list" = true -o "$delete" = true -o "$cleanup" = true -o "$from_main" = true; or set -q run_cmd[1]
+        fail "--auto-cleanup can only be combined with --dry-run"
+    end
+    auto_cleanup_worktrees $dry_run
+    exit $status
+else if test "$dry_run" = true
+    fail "--dry-run requires --auto-cleanup"
+end
+
 if set -q run_cmd[1]; and test "$list" = true -o "$delete" = true -o "$cleanup" = true
     fail "-- <command> can't be used with --list, --delete or --cleanup"
 end
 
 if test -n "$open_in"
-    set -q TMUX; or fail "--tab and --split require tmux"
     if test "$list" = true -o "$delete" = true -o "$cleanup" = true
         fail "--tab and --split can't be used with --list, --delete or --cleanup"
     end
+end
+
+if test -n "$open_in"
+    open_in_pane
+    exit $status
 end
 
 if test -n "$pr"
     if test -n "$name"
         fail "--pr takes no worktree name"
     end
+    if test "$list" = true -o "$delete" = true -o "$cleanup" = true
+        fail "--pr can't be used with --list, --delete or --cleanup"
+    end
     command -q gh; or fail "gh is required for --pr"
-    set name (gh pr view $pr --json headRefName --jq .headRefName)
-    test -n "$name"; or fail "failed to look up PR $pr"
+    set -l pr_info (gh pr view $pr --json number,headRefName,url --jq '.number, .headRefName, .url')
+    or fail "failed to look up PR $pr"
+    if test (count $pr_info) -ne 3; or not string match -qr '^[1-9][0-9]*$' -- $pr_info[1]
+        fail "failed to look up PR $pr"
+    end
+    set pr $pr_info[1]
+    set -g pr_head_branch $pr_info[2]
+    set -g pr_url $pr_info[3]
+    set -l repo_url (gh repo view --json url --jq .url)
+    or fail "failed to look up the current repository"
+    if test "$pr_url" != "$repo_url/pull/$pr"
+        fail "PR $pr_url does not belong to $repo_url"
+    end
+    set name $pr_head_branch
 end
 
 if test "$list" = true
@@ -497,8 +675,10 @@ else if test "$delete" = true
         fail "usage: wt <name> --delete"
     end
     remove_worktree $name
-else if test "$cleanup" = true -o "$name" = cleanup
+else if test "$cleanup" = true
     cleanup_worktrees
+else if test "$name" = .
+    switch_to "$PWD"
 else if test -z "$name"
     # no args: interactive picker
     set -l selected (list_worktrees)
@@ -519,7 +699,30 @@ else if test "$name" = -
         end
     end
 else
-    set -l dir (find_worktree $name)
+    set -l dir
+    set -l reuse_pr_branch false
+    if test -n "$pr"
+        branch_exists $name; and set reuse_pr_branch true
+        set dir (find_worktree $name)
+        if test -n "$dir"
+            set -l owner (worktree_pr $dir)
+            set -l branch (git -C $dir branch --show-current)
+            or fail "failed to identify branch in worktree '$dir'"
+            if test "$owner" != "$pr_url"
+                if test -n "$owner"; or test -z "$branch"
+                    fail "worktree '$dir' is not owned by PR $pr"
+                end
+            end
+            if test -n "$branch"; and test "$branch" != "$name"
+                fail "worktree '$dir' is on branch '$branch', not '$name'"
+            end
+            if test -z "$branch"; and branch_exists $name
+                fail "branch '$name' exists outside its PR worktree"
+            end
+        end
+    else
+        set dir (find_worktree $name)
+    end
     if test -n "$dir"
         log "Worktree '$name' already exists."
     else
@@ -534,6 +737,12 @@ else
         set dir (worktree_path $name)
     end
 
-    test -n "$pr"; and checkout_pr $dir $pr
+    if test "$reuse_pr_branch" = true
+        log "Pulling branch '$name'..."
+        git -C $dir pull --no-rebase
+        or fail "failed to pull branch '$name'"
+    else if test -n "$pr"
+        checkout_pr $dir $pr $pr_head_branch $name
+    end
     switch_to $dir
 end

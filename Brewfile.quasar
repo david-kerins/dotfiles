@@ -9,16 +9,18 @@ brew "alejandra"
 brew "asciinema"
 # Command-line interface for SQLite
 brew "sqlite"
-# Microsoft Azure CLI 2.0
-brew "azure-cli"
 # Language Server for Bash
 brew "bash-language-server"
+# Incredibly fast JavaScript runtime, bundler, test runner, and package manager
+brew "bun"
 # GNU File, Shell, and Text utilities
 brew "coreutils"
 # Get a file from an HTTP, HTTPS or FTP server
 brew "curl"
 # Load/unload environment variables based on $PWD
 brew "direnv"
+# .NET Core
+brew "dotnet"
 # Run arbitrary commands when files change
 brew "entr"
 # Like neofetch, but much faster because written mostly in C
@@ -57,6 +59,8 @@ brew "hugo"
 brew "imagemagick"
 # Lightweight and flexible command-line JSON processor
 brew "jq"
+# Library to render SVG files using Cairo
+brew "librsvg"
 # Clone of ls with colorful output, file type icons, and more
 brew "lsd"
 # Language Server for the Lua language
@@ -73,6 +77,8 @@ brew "tree-sitter"
 brew "neovim"
 # Port scanning utility for large networks
 brew "nmap"
+# Create, run, and share large language models (LLMs)
+brew "ollama"
 # Command-line Git information tool
 brew "onefetch"
 # Fast, disk space efficient package manager
@@ -83,16 +89,12 @@ brew "prettier"
 brew "pstree"
 # Python Language Server for the Language Server Protocol
 brew "python-lsp-server"
-# Hardware-accelerated GPU terminal emulator powered by WebGPU
-brew "rio-terminal", link: false
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
 # Rust toolchain installer
 brew "rustup"
 # Fast and accurate code counter with complexity and COCOMO estimates
 brew "scc"
-# Used as a compiler wrapper and avoids compilation when possible
-brew "sccache"
 # Autoformat shell script source code
 brew "shfmt"
 # Opinionated Lua code formatter
@@ -101,8 +103,6 @@ brew "stylua"
 brew "svu"
 # User interface to the TELNET protocol
 brew "telnet"
-# Terminal multiplexer
-brew "tmux"
 # Parser generator tool
 brew "tree-sitter-cli"
 # Language Server Protocol implementation for TypeScript wrapping tsserver
@@ -127,18 +127,12 @@ brew "yaml-language-server"
 brew "zig"
 # Shell extension to navigate your filesystem faster
 brew "zoxide"
-# Application uninstaller
-cask "appcleaner"
-# Screen capturing and editing tool
-cask "bettershot"
-# Screen capturing tool
-cask "cleanshot"
 # Brings the power of Copilot coding agent directly to your terminal
 cask "copilot-cli@prerelease"
+# Monospaced coding face with a tall lowercase and programming ligatures
 cask "font-jetbrains-mono"
+# JetBrains Mono patched with Nerd Fonts developer icons
 cask "font-jetbrains-mono-nerd-font"
-# Terminal emulator that uses platform-native UI and GPU acceleration
-cask "ghostty"
 # Web browser
 cask "google-chrome"
 # Desktop automation application
@@ -151,8 +145,6 @@ cask "insta360-link-controller"
 cask "microsoft-outlook"
 # Meet, chat, call, and collaborate in just one place
 cask "microsoft-teams"
-# Tool to control external monitor brightness & volume
-cask "monitorcontrol"
 # Tool to create text-based art
 cask "monodraw"
 # Replacement for Docker Desktop
@@ -161,12 +153,12 @@ cask "orbstack"
 cask "caarlos0/tap/prowl", trusted: true
 # Quick Look generator for Markdown files
 cask "qlmarkdown"
-# Hardware-accelerated GPU terminal emulator
-cask "rio"
 # Team communication and collaboration software
 cask "slack"
 # A tiny TUI that lists, filters and kills the processes running in every tmux pane.
 cask "caarlos0/tap/ttop", trusted: true
+# Menu bar toolkit with keep-awake, system monitor and volume mixer
+cask "vorssaint"
 # Connect to Windows
 cask "windows-app"
 mas "Azure VPN Client", id: 1553936137
@@ -174,7 +166,7 @@ mas "Biblia", id: 0
 mas "Control Panel for Twitter", id: 1668516167
 mas "Control Panel for YouTube", id: 6478456678
 mas "HEIC Converter", id: 1294126402
-mas "Lungo", id: 1263070803
+mas "HyperList", id: 0
 mas "Microsoft Excel", id: 462058435
 mas "Microsoft Outlook", id: 985367838
 mas "Microsoft Word", id: 462054704

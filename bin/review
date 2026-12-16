@@ -1,9 +1,35 @@
 #!/usr/bin/env fish
 
-argparse k/keep -- $argv
+argparse h/help k/keep t/tab s/split -- $argv
 or exit 1
 
-set -l prompt "Use the code-review skill."
+if set -q _flag_help
+    echo "NAME:
+  review - review the current branch or pull requests with Copilot
+
+USAGE:
+  review [options] [<pr>...]
+
+ARGUMENTS:
+  <pr>          pull request number; several require --tab or --split
+
+OPTIONS:
+  --keep,-k     keep reviewing new pushes until the PR is merged or closed
+  --tab,-t      open each review in a new Rex tab without focusing it
+  --split,-s    open each review in a new Rex split without focusing it
+  --help,-h     show help
+
+Without a PR, reviews the current branch. Without --tab or --split,
+the review runs in the current pane."
+    exit 0
+end
+
+if set -q _flag_tab; and set -q _flag_split
+    echo "review: --tab and --split are mutually exclusive" >&2
+    exit 1
+end
+
+set -l prompt "use /coding:review and /lever review on this branch."
 
 if set -q _flag_keep
     set prompt "$prompt
@@ -12,14 +38,31 @@ end
 
 set -l cmd copilot --yolo \
     --autopilot \
-    --agent caarlos0 \
-    --effort medium \
-    --context long_context \
-    --model gpt-6.1-sol \
+    --max-autopilot-continues 9007199254740991 \
+    --agent coding:caarlos0 \
     --sandbox \
     -i "$prompt"
 
-if set -q argv[1]
-    exec wt --pr $argv[1] -- $cmd
+set -l mode
+set -q _flag_tab; and set mode tab
+set -q _flag_split; and set mode split
+
+if not set -q argv[1]
+    if test -n "$mode"
+        wt --$mode . -- $cmd
+        exit $status
+    end
+    exec $cmd
 end
-exec $cmd
+
+if test (count $argv) -gt 1; and test -z "$mode"
+    echo "review: several PRs need --tab or --split" >&2
+    exit 1
+end
+
+set -l wt_mode
+test -n "$mode"; and set wt_mode --$mode
+for pr in $argv
+    wt $wt_mode --pr $pr -- $cmd
+    or exit 1
+end

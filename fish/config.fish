@@ -5,32 +5,28 @@ set -x GOPATH ~/Developer/Go
 set -x HOMEBREW_NO_AUTO_UPDATE 1
 set -x HOMEBREW_NO_ENV_HINTS 1
 
-set -x RUSTC_WRAPPER sccache
-set -x CARGO_INCREMENTAL 0
-set -x SCCACHE_CACHE_SIZE 20G
-
 set -x FZF_DEFAULT_OPTS '--color bg:#000000,bg+:#1e1e2e,fg:#cdd6f4,fg+:#cdd6f4,header:#f38ba8,hl:#f38ba8,hl+:#f38ba8,info:#cba6f7,marker:#f5e0dc,pointer:#f5e0dc,prompt:#cba6f7,spinner:#f5e0dc'
 
-fish_add_path -p ~/Developer/Go/bin
-fish_add_path -p ~/.cargo/bin/
-fish_add_path -p ~/.local/bin/
-fish_add_path -p ~/.bin/
-fish_add_path -a /opt/homebrew/bin/
-fish_add_path -a /opt/homebrew/sbin
-fish_add_path -p /opt/homebrew/opt/rustup/bin/
-fish_add_path -a /Applications/Postgres.app/Contents/Versions/latest/bin/
-fish_add_path -a ~/Applications/Ghostty.app/Contents/MacOS/
-fish_add_path -a ~/.orbstack/bin
+set -x COPILOT_TASK_WAIT_TIMEOUT_SECONDS 2147484
+
+fish_add_path -P -p ~/Developer/Go/bin
+fish_add_path -P -p ~/.cargo/bin/
+fish_add_path -P -p ~/.local/bin/
+fish_add_path -P -p ~/.bin/
+fish_add_path -P -a /opt/homebrew/bin/
+fish_add_path -P -a /opt/homebrew/sbin
+fish_add_path -P -p /opt/homebrew/opt/rustup/bin/
+fish_add_path -P -a /Applications/Postgres.app/Contents/Versions/latest/bin/
+fish_add_path -P -a ~/.orbstack/bin
 
 # apps et al
 alias d docker
 alias e nvim
 alias v nvim
 alias vimdiff 'nvim -d'
-alias ta 'tmux new -A -s default'
 alias freeze 'freeze -c full'
 alias t task
-alias cop 'copilot --yolo --agent caarlos0 --effort high --context long_context'
+alias cop 'copilot --yolo --agent coding:caarlos0 --sandbox'
 
 # go
 alias gmt 'go mod tidy'
@@ -106,23 +102,11 @@ status is-interactive; and begin
         echo
     end
 
-    # traps the shell quit and switch to the last session if it's the last pane
-    # if last session is not available anymore, switch to default
-    function __trap_exit_tmux
-        test (tmux list-windows | count) = 1 || exit
-        test (tmux list-panes | count) = 1 || exit
-        tmux switch-client -l || tmux switch-client -t default
-    end
-
-    if set -q TMUX
-        trap __trap_exit_tmux EXIT
-    end
-
     zoxide init fish | source
     fzf --fish | source
     direnv hook fish | source
 end
 
-if test -f ~/.localrc.fish
+if test -f ~/.localrc.fish; and test -r ~/.localrc.fish
     source ~/.localrc.fish
 end

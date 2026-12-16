@@ -26,16 +26,26 @@ version here!
 Machine-specific bits (`Brewfile.<host>`, `hammerspoon/apps.<host>.lua`) are
 picked by `hostname -s`: `darkmatter` is personal, `quasar` is work.
 
-Copilot settings live in [`copilot/config`](copilot/config), one `key value`
-per line. The first field is the key; the rest is the literal value, with
-surrounding whitespace ignored. Do not add shell quotes or variable expansion.
-Blank lines and full-line `#` comments are ignored. `./setup` applies only
-settings that do not already match; runtime paths stay in `setup`.
+Run `./macos/set-dock.sh` to apply `macos/dock.<host>.txt` and refresh the Dock
+without changing other macOS settings. Both lists use Rex as the terminal.
 
-Copilot agents and skills are symlinked individually into `~/.copilot`. Setup
-leaves existing files and directories alone and configures read-only sandbox
-access to this repository. Remove old copies of repo-managed entries once
-before running setup.
+Copilot settings live in [`copilot/config.ini`](copilot/config.ini), one
+`key=value` per line. Values are literal; repeat keys for list settings.
+`./setup` applies only settings that do not already match; runtime paths stay
+in `setup`.
+
+Copilot agents and skills live in
+[caarlos0/copilot](https://github.com/caarlos0/copilot). Setup installs and
+updates the coding, security, terminals, and home plugins
+from its marketplace, then removes only old agent/skill symlinks that point into
+this dotfiles checkout. Other links, files, and directories are left alone.
+Copilot settings and personal instructions stay here.
+
+Rex is the only terminal, used by the Hyper+J shortcut and Dock. Install it
+separately on each Mac. `./setup` links its theme files but does not apply app
+preferences. Import `~/.config/rex/themes/Catppuccin Mocha Black` in Settings >
+Themes. Enable Remote Control in Settings > Server > Client Info for CLI client
+actions.
 
 ## Releasing
 
@@ -55,3 +65,7 @@ plugins or installs parsers.
 
 Inside Neovim, these operations are also available separately:
 `:lua vim.pack.update()`, `:TSInstallConfigured`, and `:TSUpdate`.
+
+Run `task vorssaint` after you change Vorssaint settings, then commit
+`vorssaint/settings.plist`. `./setup` links it to
+`~/.config/vorssaint/settings.plist`, and Vorssaint loads it at each launch.
