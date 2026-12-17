@@ -28,3 +28,7 @@ Host *
   ServerAliveCountMax 3
   HashKnownHosts no
   UserKnownHostsFile ~/.ssh/known_hosts
+
+Host ddi
+  User david.kerins
+  HostName 10.0.0.33

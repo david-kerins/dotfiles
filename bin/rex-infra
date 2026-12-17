@@ -1,0 +1,31 @@
+#!/bin/sh
+# Rex "Infra" session: one window per server (Rex equivalent of the kitty
+# infra.kitty-session). Windows: cyberbob (local shell), pve, llamacpp, hermes.
+# SSH windows are created as shells with the ssh command sent in, because
+# `rex window new -- ssh ...` runs non-interactively and fails DNS resolution.
+set -eu
+
+SESSION=Infra
+
+# Create the session if missing (first window becomes cyberbob).
+if ! rex session ls 2>/dev/null | grep -qw "$SESSION"; then
+  rex new "$SESSION" --window cyberbob >/dev/null
+fi
+
+# Add the three SSH windows if missing. Each is a kept-open shell that runs ssh.
+add_ssh_window() {
+  label=$1
+  cmd=$2
+  if ! rex window ls -s "$SESSION" 2>/dev/null | grep -qw "$label"; then
+    rex window new "$label" -s "$SESSION" --focus=false --keep-open >/dev/null
+    rex send "$cmd" -s "$SESSION" -w "$label"
+    rex send-key enter -s "$SESSION" -w "$label"
+  fi
+}
+
+add_ssh_window pve      'ssh root@pve'
+add_ssh_window llamacpp 'ssh dkerins@llamacpp.bitbox.ca'
+add_ssh_window hermes   'ssh hermes@hermes'
+
+echo "Rex session '$SESSION' ready: cyberbob, pve, llamacpp, hermes"
+echo "Open it in the Rex app, or attach with: rex session inspect $SESSION"

@@ -1,0 +1,26 @@
+#!/bin/sh
+# Rex "ddi" session: one window ssh'd into ddi running a FISH login shell,
+# while ddi's default login shell stays bash (Terry/Hermes need bash).
+# Two gotchas this works around:
+#   1. `rex window new -- ssh ...` runs non-interactively and fails; the ssh
+#      command must be sent into a plain shell window instead.
+#   2. Non-interactive ssh PATH on ddi lacks /opt/homebrew/bin, so bare
+#      `fish` is not found — use the full path.
+set -eu
+
+SESSION=ddi
+WINDOW=ddi
+CMD='ssh -t ddi /opt/homebrew/bin/fish -l'
+
+if ! rex session ls 2>/dev/null | grep -qw "$SESSION"; then
+  rex new "$SESSION" --window "$WINDOW" >/dev/null
+fi
+
+if ! rex window ls -s "$SESSION" 2>/dev/null | grep -qw "$WINDOW"; then
+  rex window new "$WINDOW" -s "$SESSION" --focus=false --keep-open >/dev/null
+  rex send "$CMD" -s "$SESSION" -w "$WINDOW"
+  rex send-key enter -s "$SESSION" -w "$WINDOW"
+fi
+
+echo "Rex session '$SESSION' ready (fish on ddi, as david.kerins)."
+echo "Open it in the Rex app, or: rex session inspect $SESSION"
